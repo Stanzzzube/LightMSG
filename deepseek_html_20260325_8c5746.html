@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Light Messenger | Email Login</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * { font-family: 'Inter', sans-serif; transition: background-color 0.3s ease, color 0.2s ease; }
+        
+        body.theme-light { --bg-primary: #ffffff; --bg-secondary: #f3f4f6; --text-primary: #111827; --text-secondary: #6b7280; --border-color: #e5e7eb; --message-bg-own: #3b82f6; --message-bg-other: #ffffff; --chat-bg: #f9fafb; }
+        body.theme-dark { --bg-primary: #1f2937; --bg-secondary: #111827; --text-primary: #f9fafb; --text-secondary: #9ca3af; --border-color: #374151; --message-bg-own: #3b82f6; --message-bg-other: #374151; --chat-bg: #111827; }
+        body.theme-purple { --bg-primary: #1e1b2e; --bg-secondary: #2d2b3a; --text-primary: #e9d5ff; --text-secondary: #c4b5fd; --border-color: #4c1d95; --message-bg-own: #8b5cf6; --message-bg-other: #2d2b3a; --chat-bg: #1a1625; }
+        body.theme-green { --bg-primary: #064e3b; --bg-secondary: #065f46; --text-primary: #d1fae5; --text-secondary: #a7f3d0; --border-color: #10b981; --message-bg-own: #059669; --message-bg-other: #065f46; --chat-bg: #022c22; }
+        body.theme-orange { --bg-primary: #7c2d12; --bg-secondary: #9a3412; --text-primary: #ffedd5; --text-secondary: #fed7aa; --border-color: #f97316; --message-bg-own: #ea580c; --message-bg-other: #9a3412; --chat-bg: #431407; }
+        
+        .chat-window, .sidebar, .bg-white, .bg-gray-50, header, footer { background-color: var(--bg-primary) !important; }
+        .text-gray-800, .text-gray-900 { color: var(--text-primary) !important; }
+        .border-gray-200 { border-color: var(--border-color) !important; }
+        .bg-gray-100 { background-color: var(--bg-secondary) !important; }
+        .messages-container { background-color: var(--chat-bg) !important; }
+        .message-bubble-own { background-color: var(--message-bg-own) !important; }
+        .message-bubble-other { background-color: var(--message-bg-other) !important; border: 1px solid var(--border-color) !important; }
+        
+        .call-overlay { background: rgba(0, 0, 0, 0.95); backdrop-filter: blur(20px); animation: fadeIn 0.4s ease; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        .call-avatar-pulse { animation: pulse 1.5s ease-in-out infinite; }
+        @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(255,255,255,0.7); } 70% { box-shadow: 0 0 0 20px rgba(255,255,255,0); } 100% { box-shadow: 0 0 0 0 rgba(255,255,255,0); } }
+        
+        .notification-toast { position: fixed; bottom: 20px; right: 20px; z-index: 1000; animation: slideInRight 0.3s ease; background: var(--bg-primary); border: 1px solid var(--border-color); }
+        @keyframes slideInRight { from { transform: translateX(100%); } to { transform: translateX(0); } }
+        
+        .emoji-panel { position: absolute; bottom: 80px; left: 0; right: 0; background: var(--bg-primary); border-top: 1px solid var(--border-color); padding: 12px; display: grid; grid-template-columns: repeat(8, 1fr); gap: 8px; z-index: 50; max-height: 200px; overflow-y: auto; }
+        .emoji-item { font-size: 28px; cursor: pointer; text-align: center; padding: 8px; border-radius: 8px; transition: all 0.2s; }
+        .emoji-item:hover { background: var(--bg-secondary); transform: scale(1.1); }
+        
+        .call-actions-center { display: flex; justify-content: center; gap: 40px; margin-top: 40px; }
+        .call-button { transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1); }
+        .call-button:hover { transform: scale(1.1); }
+        .call-button:active { transform: scale(0.95); }
+        
+        .menu-dropdown { position: absolute; top: 60px; right: 10px; background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: 12px; padding: 8px; min-width: 200px; z-index: 100; }
+        .chat-item-active { background-color: var(--message-bg-own) !important; opacity: 0.8; }
+        .message-bubble { animation: fadeSlideUp 0.2s ease-out; }
+        @keyframes fadeSlideUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+        
+        .timer-text { font-family: monospace; font-size: 14px; }
+        .auth-tabs { display: flex; gap: 8px; margin-bottom: 24px; border-bottom: 1px solid #e5e7eb; }
+        .auth-tab { flex: 1; text-align: center; padding: 12px; cursor: pointer; font-weight: 500; transition: all 0.2s; }
+        .auth-tab.active { color: #3b82f6; border-bottom: 2px solid #3b82f6; }
+        .auth-tab:not(.active):hover { background: #f3f4f6; border-radius: 8px; }
+    </style>
+</head>
+<body class="h-screen overflow-hidden theme-light">
+    <!-- Экран входа по email/паролю -->
+    <div id="authScreen" class="fixed inset-0 bg-gradient-to-br from-blue-500 to-purple-600 z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-8">
+            <div class="text-center mb-6">
+                <div class="w-20 h-20 bg-blue-600 rounded-full flex items-center justify-center mx-auto mb-4">
+                    <i data-lucide="message-circle" class="w-10 h-10 text-white"></i>
+                </div>
+                <h2 class="text-2xl font-bold text-gray-800">Light Messenger</h2>
+                <p class="text-gray-500 mt-2">Войдите в свой аккаунт</p>
+            </div>
+            
+            <!-- Вкладки входа/регистрации -->
+            <div class="auth-tabs">
+                <div class="auth-tab active" data-tab="login">Вход</div>
+                <div class="auth-tab" data-tab="register">Регистрация</div>
+            </div>
+            
+            <!-- Форма входа -->
+            <div id="loginForm">
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Email</label>
+                    <input type="email" id="loginEmail" placeholder="example@mail.com" class="w-full px-4 py-3 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                </div>
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Пароль</label>
+                    <input type="password" id="loginPassword" placeholder="••••••••" class="w-full px-4 py-3 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                </div>
+                <button id="loginBtn" class="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl transition-all">Войти</button>
+            </div>
+            
+            <!-- Форма регистрации (скрыта по умолчанию) -->
+            <div id="registerForm" class="hidden">
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Имя</label>
+                    <input type="text" id="regName" placeholder="Ваше имя" class="w-full px-4 py-3 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                </div>
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Email</label>
+                    <input type="email" id="regEmail" placeholder="example@mail.com" class="w-full px-4 py-3 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                </div>
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Пароль</label>
+                    <input type="password" id="regPassword" placeholder="••••••••" class="w-full px-4 py-3 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                </div>
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Подтвердите пароль</label>
+                    <input type="password" id="regConfirmPassword" placeholder="••••••••" class="w-full px-4 py-3 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                </div>
+                <button id="registerBtn" class="w-full py-3 bg-green-600 hover:bg-green-700 text-white font-bold rounded-xl transition-all">Зарегистрироваться</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Основное приложение -->
+    <div id="appContainer" class="hidden h-full">
+        <div class="flex h-full w-full max-w-[1600px] mx-auto overflow-hidden">
+            <aside class="sidebar w-full md:w-80 border-r flex flex-col absolute md:relative z-20 transform -translate-x-full md:translate-x-0 transition-transform duration-300" id="sidebar">
+                <div class="p-4 border-b">
+                    <div class="flex items-center gap-3 mb-4">
+                        <button class="md:hidden p-2 rounded-lg" id="closeSidebar"><i data-lucide="arrow-left" class="w-5 h-5"></i></button>
+                        <h1 class="text-xl font-bold">Чаты</h1>
+                        <button class="ml-auto p-2 rounded-full" id="openSettings"><i data-lucide="settings" class="w-5 h-5"></i></button>
+                    </div>
+                    <div class="relative">
+                        <i data-lucide="search" class="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4"></i>
+                        <input type="text" id="searchChats" class="w-full pl-10 pr-4 py-2 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="Поиск...">
+                    </div>
+                </div>
+                <div class="chat-list flex-1 overflow-y-auto p-2 space-y-1" id="chatList"></div>
+                <div class="p-4 border-t">
+                    <div class="flex items-center gap-3">
+                        <img src="" class="w-10 h-10 rounded-full object-cover ring-2 ring-blue-500" id="userAvatar">
+                        <div class="flex-1">
+                            <p class="text-sm font-semibold truncate" id="userNameDisplay"></p>
+                            <p class="text-xs" id="userEmailDisplay"></p>
+                        </div>
+                    </div>
+                </div>
+            </aside>
+
+            <main class="chat-window flex-1 flex flex-col relative w-full">
+                <header class="px-4 py-3 border-b flex items-center gap-3">
+                    <button class="md:hidden p-2 rounded-lg" id="openSidebar"><i data-lucide="menu" class="w-5 h-5"></i></button>
+                    <img src="" class="w-10 h-10 rounded-full object-cover" id="currentChatAvatar">
+                    <div class="flex-1">
+                        <span class="text-base font-semibold" id="currentChatName"></span>
+                        <span class="text-xs flex items-center gap-1" id="currentChatStatus"><span class="w-2 h-2 bg-green-500 rounded-full"></span> В сети</span>
+                    </div>
+                    <div class="flex gap-1 relative">
+                        <button class="p-2 rounded-full" id="callBtn"><i data-lucide="phone" class="w-5 h-5"></i></button>
+                        <button class="p-2 rounded-full" id="videoCallBtn"><i data-lucide="video" class="w-5 h-5"></i></button>
+                        <button class="p-2 rounded-full" id="menuBtn"><i data-lucide="more-vertical" class="w-5 h-5"></i></button>
+                        <div id="chatMenu" class="menu-dropdown hidden">
+                            <div class="px-3 py-2 text-sm font-semibold border-b">🎨 Настройки чата</div>
+                            <div class="px-3 py-2 text-sm cursor-pointer hover:bg-gray-100" onclick="changeTheme('light')">☀️ Светлая тема</div>
+                            <div class="px-3 py-2 text-sm cursor-pointer hover:bg-gray-100" onclick="changeTheme('dark')">🌙 Темная тема</div>
+                            <div class="px-3 py-2 text-sm cursor-pointer hover:bg-gray-100" onclick="changeTheme('purple')">💜 Фиолетовая</div>
+                            <div class="px-3 py-2 text-sm cursor-pointer hover:bg-gray-100" onclick="changeTheme('green')">💚 Зеленая</div>
+                            <div class="px-3 py-2 text-sm cursor-pointer hover:bg-gray-100" onclick="changeTheme('orange')">🧡 Оранжевая</div>
+                        </div>
+                    </div>
+                </header>
+                <div class="messages-container flex-1 overflow-y-auto p-4 space-y-4" id="messagesContainer"></div>
+                <footer class="p-4 border-t relative">
+                    <div class="flex items-end gap-2 rounded-2xl p-2" style="background: var(--bg-secondary)">
+                        <button class="p-2 rounded-full" id="attachMediaBtn"><i data-lucide="paperclip" class="w-5 h-5"></i></button>
+                        <input type="file" id="mediaInput" accept="image/*,video/*" class="hidden" multiple>
+                        <textarea class="message-input flex-1 bg-transparent border-none resize-none max-h-32 py-2 px-1 focus:outline-none" rows="1" placeholder="Сообщение..." id="messageInput"></textarea>
+                        <button class="p-2 rounded-full" id="emojiButton"><i data-lucide="smile" class="w-5 h-5"></i></button>
+                        <button class="send-button p-2 bg-blue-600 rounded-full text-white disabled:opacity-50" id="sendButton" disabled><i data-lucide="send" class="w-5 h-5"></i></button>
+                    </div>
+                    <div id="emojiPanel" class="emoji-panel hidden"></div>
+                </footer>
+            </main>
+
+            <div class="settings-overlay fixed inset-0 bg-black/50 z-50 hidden items-center justify-center p-4" id="settingsOverlay">
+                <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
+                    <header class="px-6 py-4 border-b flex items-center justify-between">
+                        <h2 class="text-lg font-bold">⚙️ Настройки профиля</h2>
+                        <button class="p-2 rounded-full" id="closeSettingsBtn"><i data-lucide="x" class="w-5 h-5"></i></button>
+                    </header>
+                    <div class="p-6 space-y-6">
+                        <div class="flex flex-col items-center gap-3">
+                            <div class="relative">
+                                <img src="" id="profileAvatar" class="w-24 h-24 rounded-full object-cover ring-4">
+                                <button class="absolute bottom-0 right-0 p-2 bg-blue-600 text-white rounded-full" id="uploadAvatarBtn"><i data-lucide="camera" class="w-4 h-4"></i></button>
+                            </div>
+                            <input type="file" id="avatarInput" accept="image/*" class="hidden">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium mb-1">Имя</label>
+                            <input type="text" id="nickName" class="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium mb-1">Email</label>
+                            <input type="email" id="profileEmail" class="w-full px-4 py-2 border rounded-lg bg-gray-100" readonly>
+                        </div>
+                        <button class="w-full py-3 bg-blue-600 text-white rounded-xl" id="saveSettingsBtn">💾 Сохранить</button>
+                        <button class="w-full py-2 text-red-600 text-sm" id="logoutBtn">🚪 Выйти</button>
+                    </div>
+                </div>
+            </div>
+            <div class="md:hidden fixed inset-0 bg-black/20 z-10 hidden" id="mobileOverlay"></div>
+        </div>
+    </div>
+
+    <!-- Оверлей звонка -->
+    <div id="callOverlay" class="call-overlay fixed inset-0 z-50 hidden flex-col items-center justify-center">
+        <div class="text-center mb-8">
+            <img src="" id="callerAvatar" class="call-avatar-pulse w-32 h-32 rounded-full mx-auto mb-4 ring-4 ring-white">
+            <h3 class="text-white text-2xl font-bold" id="callerName">Звонок</h3>
+            <p class="text-gray-300 text-lg mt-2" id="callStatus">Входящий вызов...</p>
+            <div class="text-gray-400 text-sm mt-2 timer-text" id="callDuration"></div>
+        </div>
+        <div id="incomingCallActions" class="call-actions-center">
+            <button id="acceptCallBtn" class="call-button w-20 h-20 bg-green-500 rounded-full flex items-center justify-center"><i data-lucide="phone" class="w-10 h-10 text-white"></i></button>
+            <button id="rejectCallBtn" class="call-button w-20 h-20 bg-red-500 rounded-full flex items-center justify-center"><i data-lucide="phone-off" class="w-10 h-10 text-white"></i></button>
+        </div>
+        <div id="activeCallActions" class="call-actions-center hidden">
+            <button id="muteBtn" class="call-button w-16 h-16 bg-gray-700 rounded-full"><i data-lucide="mic" class="w-8 h-8 text-white"></i></button>
+            <button id="speakerBtn" class="call-button w-16 h-16 bg-gray-700 rounded-full"><i data-lucide="volume-2" class="w-8 h-8 text-white"></i></button>
+            <button id="endCallBtn" class="call-button w-16 h-16 bg-red-500 rounded-full"><i data-lucide="phone-off" class="w-8 h-8 text-white"></i></button>
+        </div>
+    </div>
+
+    <div id="notificationContainer"></div>
+
+    <script>
+        let currentUser = null;
+        let currentChatId = 1;
+        let activeCall = null;
+        let callTimer = null;
+        let isMuted = false;
+        let isSpeakerOn = false;
+        
+        let users = JSON.parse(localStorage.getItem('lm_users')) || {};
+        
+        let chats = [{ id: 1, name: "🤖 Помощник AI", avatar: "https://ui-avatars.com/api/?background=10b981&color=fff&bold=true&size=80&name=AI", status: "online", lastMessage: "Здравствуйте! Чем могу помочь?", timestamp: "Сейчас", unread: 0 }];
+        let messagesDB = { 1: [{ id: 1, senderId: "AI", text: "Здравствуйте! Я AI-помощник. Задайте любой вопрос!", time: "12:00", isOwn: false, type: "text" }] };
+        
+        const emojis = ['😀','😃','😄','😁','😆','😅','😂','🤣','😊','😇','🙂','🙃','😉','😌','😍','🥰','😘','😗','😙','😚','😋','😛','😝','😜','🤪','🤨','🧐','🤓','😎','🤩','🥳','😏','😒','😞','😔','😟','😕','🙁','☹️','😣','😖','😫','😩','🥺','😢','😭','😤','😠','😡','🤬','🤯','😳','🥵','🥶','😱','😨','😰','😥','😓','🤗','🤔','🤭','🤫','🤥','😶','😐','😑','😬','🙄','😯','😦','😧','😮','😲','🥱','😴','🤤','😪','😵','🤐','🥴','🤢','🤮','🤧','😷','🤒','🤕','🤑','🤠','😈','👿','👹','👺','🤡','💩','👻','💀','👽','🤖','🎃','❤️','🧡','💛','💚','💙','💜','🖤','🤍','🤎','💔','❣️','💕','💞','💓','💗','💖','💘','💝','💟','👍','👎','👊','✊','🤛','🤜','🤞','✌️','🤟','🤘','👌','👈','👉','👆','👇','☝️','✋','🤚','🖐','🖖','👋','🤙','💪'];
+        
+        function changeTheme(theme) {
+            document.body.className = `h-screen overflow-hidden theme-${theme}`;
+            localStorage.setItem('theme', theme);
+            showNotification(`🎨 Тема изменена`, 'success');
+            if(document.getElementById('chatMenu')) document.getElementById('chatMenu').classList.add('hidden');
+        }
+        
+        function showNotification(msg, type) {
+            const container = document.getElementById('notificationContainer');
+            const div = document.createElement('div');
+            div.className = `notification-toast px-6 py-3 rounded-lg shadow-lg flex items-center gap-3`;
+            const icons = { success: 'check-circle', error: 'alert-circle', info: 'info' };
+            div.innerHTML = `<i data-lucide="${icons[type] || 'info'}" class="w-5 h-5"></i><span>${msg}</span>`;
+            container.appendChild(div);
+            setTimeout(() => div.remove(), 4000);
+            if(window.lucide) lucide.createIcons();
+        }
+        
+        // Отправка медиа (фото/видео до 2GB)
+        async function sendMedia(files, chatId) {
+            for(let file of files) {
+                if(file.size > 2 * 1024 * 1024 * 1024) {
+                    showNotification(`❌ Файл ${file.name} превышает 2GB`, 'error');
+                    continue;
+                }
+                
+                const type = file.type.startsWith('image/') ? 'image' : 'video';
+                const reader = new FileReader();
+                
+                await new Promise((resolve) => {
+                    reader.onload = (e) => {
+                        const mediaMsg = {
+                            id: Date.now() + Math.random(),
+                            senderId: currentUser.email,
+                            text: e.target.result,
+                            fileName: file.name,
+                            fileSize: file.size,
+                            time: new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}),
+                            isOwn: true,
+                            type: type
+                        };
+                        if(!messagesDB[chatId]) messagesDB[chatId] = [];
+                        messagesDB[chatId].push(mediaMsg);
+                        const chat = chats.find(c => c.id === chatId);
+                        if(chat) chat.lastMessage = `📷 ${type === 'image' ? 'Фото' : 'Видео'}: ${file.name.substring(0, 20)}${file.name.length > 20 ? '...' : ''}`;
+                        saveToLocal();
+                        renderMessages(chatId);
+                        renderChatList();
+                        resolve();
+                    };
+                    reader.readAsDataURL(file);
+                });
+            }
+        }
+        
+        // Звонок
+        function makeCall(name, avatar, isVideo = false) {
+            const overlay = document.getElementById('callOverlay');
+            document.getElementById('callerName').innerText = name;
+            document.getElementById('callerAvatar').src = avatar;
+            document.getElementById('callStatus').innerHTML = isVideo ? '📹 Видеозвонок...' : '📞 Звонок...';
+            document.getElementById('incomingCallActions').classList.remove('hidden');
+            document.getElementById('activeCallActions').classList.add('hidden');
+            overlay.classList.remove('hidden');
+            
+            let ringInterval = setInterval(() => {
+                const audio = new Audio('https://www.soundjay.com/misc/sounds/phone-ringing-01.mp3');
+                audio.volume = 0.2;
+                audio.play().catch(() => {});
+            }, 3000);
+            
+            const timeout = setTimeout(() => {
+                clearInterval(ringInterval);
+                document.getElementById('callStatus').innerHTML = "❌ Абонент не ответил";
+                setTimeout(() => overlay.classList.add('hidden'), 1500);
+                showNotification(`${name} не ответил`, 'error');
+            }, 25000);
+            
+            const accept = () => {
+                clearTimeout(timeout);
+                clearInterval(ringInterval);
+                document.getElementById('callStatus').innerHTML = "🔵 Разговор...";
+                document.getElementById('incomingCallActions').classList.add('hidden');
+                document.getElementById('activeCallActions').classList.remove('hidden');
+                let seconds = 0;
+                callTimer = setInterval(() => {
+                    seconds++;
+                    const mins = Math.floor(seconds / 60);
+                    const secs = seconds % 60;
+                    document.getElementById('callDuration').innerHTML = `${mins.toString().padStart(2,'0')}:${secs.toString().padStart(2,'0')}`;
+                }, 1000);
+                showNotification(`🔊 Звонок с ${name} начался`, 'success');
+            };
+            
+            const reject = () => {
+                clearTimeout(timeout);
+                clearInterval(ringInterval);
+                document.getElementById('callStatus').innerHTML = "📱 Звонок отклонен";
+                setTimeout(() => overlay.classList.add('hidden'), 1000);
+                showNotification(`Звонок отклонен`, 'info');
+            };
+            
+            document.getElementById('acceptCallBtn').onclick = accept;
+            document.getElementById('rejectCallBtn').onclick = reject;
+            document.getElementById('muteBtn').onclick = () => { isMuted = !isMuted; document.getElementById('muteBtn').innerHTML = `<i data-lucide="${isMuted ? 'mic-off' : 'mic'}" class="w-8 h-8 text-white"></i>`; showNotification(isMuted ? '🎤 Микрофон выключен' : '🎤 Микрофон включен', 'info'); if(window.lucide) lucide.createIcons(); };
+            document.getElementById('speakerBtn').onclick = () => { isSpeakerOn = !isSpeakerOn; document.getElementById('speakerBtn').innerHTML = `<i data-lucide="${isSpeakerOn ? 'volume-x' : 'volume-2'}" class="w-8 h-8 text-white"></i>`; showNotification(isSpeakerOn ? '🔊 Громкая связь включена' : '🔈 Громкая связь выключена', 'info'); if(window.lucide) lucide.createIcons(); };
+            document.getElementById('endCallBtn').onclick = () => { if(callTimer) clearInterval(callTimer); document.getElementById('callStatus').innerHTML = "📞 Звонок завершен"; setTimeout(() => overlay.classList.add('hidden'), 1000); showNotification(`Звонок завершен`, 'info'); };
+        }
+        
+        function sendMessage(text, chatId) {
+            if(!text.trim()) return false;
+            const newMsg = { id: Date.now(), senderId: currentUser.email, text: text.trim(), time: new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}), isOwn: true, type: "text" };
+            if(!messagesDB[chatId]) messagesDB[chatId] = [];
+            messagesDB[chatId].push(newMsg);
+            const chat = chats.find(c => c.id === chatId);
+            if(chat) chat.lastMessage = text.trim();
+            saveToLocal();
+            renderMessages(chatId);
+            renderChatList();
+            
+            if(chatId === 1 && chat.name === "🤖 Помощник AI") {
+                setTimeout(() => {
+                    let response = "🤖 Привет! Я AI-помощник.";
+                    const lower = text.toLowerCase();
+                    if(lower.includes('привет')) response = "Привет! 👋 Рад вас видеть!";
+                    else if(lower.includes('как дела')) response = "У меня всё отлично! 😊 А у вас?";
+                    else if(lower.includes('шутка')) response = "Почему программисты любят темный режим? Потому что свет привлекает баги! 🐛";
+                    else if(lower.includes('спасибо')) response = "Пожалуйста! 🤗 Обращайтесь!";
+                    messagesDB[chatId].push({ id: Date.now()+1, senderId: "AI", text: response, time: new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}), isOwn: false, type: "text" });
+                    chat.lastMessage = response;
+                    saveToLocal();
+                    renderMessages(chatId);
+                    renderChatList();
+                }, 800);
+            }
+            return true;
+        }
+        
+        function saveToLocal() { 
+            localStorage.setItem('lm_messages', JSON.stringify(messagesDB)); 
+            localStorage.setItem('lm_chats', JSON.stringify(chats)); 
+            if(currentUser) {
+                localStorage.setItem('lm_current_user', JSON.stringify(currentUser));
+                users[currentUser.email] = currentUser;
+                localStorage.setItem('lm_users', JSON.stringify(users));
+            }
+        }
+        
+        function loadData() { 
+            const saved = localStorage.getItem('lm_messages'); 
+            const savedChats = localStorage.getItem('lm_chats'); 
+            const savedUser = localStorage.getItem('lm_current_user');
+            const savedUsers = localStorage.getItem('lm_users');
+            if(saved) messagesDB = JSON.parse(saved); 
+            if(savedChats) chats = JSON.parse(savedChats);
+            if(savedUsers) users = JSON.parse(savedUsers);
+            if(savedUser) currentUser = JSON.parse(savedUser);
+        }
+        
+        function renderChatList() {
+            const container = document.getElementById('chatList');
+            if(!container) return;
+            const searchTerm = document.getElementById('searchChats')?.value.toLowerCase() || '';
+            const filtered = chats.filter(c => c.name.toLowerCase().includes(searchTerm));
+            container.innerHTML = filtered.map(chat => `<div class="chat-item flex items-center gap-3 p-3 rounded-xl cursor-pointer hover:opacity-80 ${currentChatId === chat.id ? 'chat-item-active' : ''}" data-chat-id="${chat.id}"><img src="${chat.avatar}" class="w-12 h-12 rounded-full"><div class="flex-1"><div class="flex justify-between"><span class="font-semibold">${chat.name}</span><span class="text-xs">${chat.timestamp}</span></div><p class="text-sm truncate">${chat.lastMessage || 'Новое сообщение'}</p></div></div>`).join('');
+            document.querySelectorAll('.chat-item').forEach(el => el.addEventListener('click', () => openChat(parseInt(el.dataset.chatId))));
+        }
+        
+        function openChat(id) { currentChatId = id; const chat = chats.find(c => c.id === id); if(chat) { document.getElementById('currentChatName').innerText = chat.name; document.getElementById('currentChatAvatar').src = chat.avatar; renderMessages(id); } if(window.innerWidth < 768) closeSidebar(); }
+        
+        function renderMessages(chatId) { 
+            const container = document.getElementById('messagesContainer'); 
+            if(!container) return; 
+            const msgs = messagesDB[chatId] || []; 
+            container.innerHTML = msgs.map(msg => {
+                if(msg.type === 'image' || msg.type === 'video') {
+                    return `<div class="message-bubble flex ${msg.isOwn ? 'justify-end' : 'justify-start'}">
+                        <div class="max-w-[75%] ${msg.isOwn ? 'message-bubble-own text-white rounded-2xl rounded-br-sm' : 'message-bubble-other rounded-2xl rounded-bl-sm'} p-2 shadow-sm">
+                            ${msg.type === 'image' ? `<img src="${msg.text}" class="max-w-full max-h-64 rounded-lg cursor-pointer" onclick="window.open('${msg.text}','_blank')">` : `<video src="${msg.text}" controls class="max-w-full max-h-64 rounded-lg"></video>`}
+                            <div class="text-[10px] ${msg.isOwn ? 'text-blue-100' : 'text-gray-400'} mt-1">${msg.time}</div>
+                        </div>
+                    </div>`;
+                }
+                return `<div class="message-bubble flex ${msg.isOwn ? 'justify-end' : 'justify-start'}">
+                    <div class="max-w-[75%] ${msg.isOwn ? 'message-bubble-own text-white rounded-2xl rounded-br-sm' : 'message-bubble-other rounded-2xl rounded-bl-sm'} px-4 py-2 shadow-sm">
+                        <p class="text-sm break-words">${msg.text}</p>
+                        <span class="text-[10px] ${msg.isOwn ? 'text-blue-100' : 'text-gray-400'} block text-right mt-1">${msg.time}</span>
+                    </div>
+                </div>`;
+            }).join(''); 
+            setTimeout(() => container.scrollTop = container.scrollHeight, 50); 
+        }
+        
+        function closeSidebar() { const sidebar = document.getElementById('sidebar'); const overlay = document.getElementById('mobileOverlay'); if(sidebar) sidebar.classList.add('-translate-x-full'); if(overlay) overlay.classList.add('hidden'); }
+        function updateSendButton() { const btn = document.getElementById('sendButton'); const input = document.getElementById('messageInput'); if(btn && input) btn.disabled = !input.value.trim(); }
+        
+        function initAuth() {
+            const loginForm = document.getElementById('loginForm');
+            const registerForm = document.getElementById('registerForm');
+            const tabs = document.querySelectorAll('.auth-tab');
+            
+            tabs.forEach(tab => {
+                tab.addEventListener('click', () => {
+                    tabs.forEach(t => t.classList.remove('active'));
+                    tab.classList.add('active');
+                    if(tab.dataset.tab === 'login') {
+                        loginForm.classList.remove('hidden');
+                        registerForm.classList.add('hidden');
+                    } else {
+                        loginForm.classList.add('hidden');
+                        registerForm.classList.remove('hidden');
+                    }
+                });
+            });
+            
+            // Вход
+            document.getElementById('loginBtn').addEventListener('click', () => {
+                const email = document.getElementById('loginEmail').value.trim();
+                const password = document.getElementById('loginPassword').value;
+                
+                if(!email || !password) {
+                    showNotification('Заполните все поля', 'error');
+                    return;
+                }
+                
+                const user = users[email];
+                if(user && user.password === password) {
+                    currentUser = user;
+                    saveToLocal();
+                    document.getElementById('authScreen').classList.add('hidden');
+                    document.getElementById('appContainer').classList.remove('hidden');
+                    showNotification(`Добро пожаловать, ${user.name}!`, 'success');
+                    initApp();
+                } else {
+                    showNotification('Неверный email или пароль', 'error');
+                }
+            });
+            
+            // Регистрация
+            document.getElementById('registerBtn').addEventListener('click', () => {
+                const name = document.getElementById('regName').value.trim();
+                const email = document.getElementById('regEmail').value.trim();
+                const password = document.getElementById('regPassword').value;
+                const confirm = document.getElementById('regConfirmPassword').value;
+                
+                if(!name || !email || !password) {
+                    showNotification('Заполните все поля', 'error');
+                    return;
+                }
+                
+                if(password !== confirm) {
+                    showNotification('Пароли не совпадают', 'error');
+                    return;
+                }
+                
+                if(users[email]) {
+                    showNotification('Пользователь с таким email уже существует', 'error');
+                    return;
+                }
+                
+                const newUser = {
+                    email: email,
+                    name: name,
+                    password: password,
+                    avatar: `https://ui-avatars.com/api/?background=3b82f6&color=fff&bold=true&size=100&name=${name.charAt(0)}`
+                };
+                
+                users[email] = newUser;
+                currentUser = newUser;
+                saveToLocal();
+                
+                document.getElementById('authScreen').classList.add('hidden');
+                document.getElementById('appContainer').classList.remove('hidden');
+                showNotification(`Регистрация успешна! Добро пожаловать, ${name}!`, 'success');
+                initApp();
+            });
+            
+            // Enter key
+            document.getElementById('loginPassword').addEventListener('keypress', (e) => {
+                if(e.key === 'Enter') document.getElementById('loginBtn').click();
+            });
+            document.getElementById('regConfirmPassword').addEventListener('keypress', (e) => {
+                if(e.key === 'Enter') document.getElementById('registerBtn').click();
+            });
+        }
+        
+        function initApp() {
+            loadData();
+            if(!currentUser) return;
+            
+            if(document.getElementById('userNameDisplay')) document.getElementById('userNameDisplay').innerText = currentUser.name;
+            if(document.getElementById('userEmailDisplay')) document.getElementById('userEmailDisplay').innerText = currentUser.email;
+            if(document.getElementById('userAvatar')) document.getElementById('userAvatar').src = currentUser.avatar;
+            if(document.getElementById('profileAvatar')) document.getElementById('profileAvatar').src = currentUser.avatar;
+            if(document.getElementById('nickName')) document.getElementById('nickName').value = currentUser.name;
+            if(document.getElementById('profileEmail')) document.getElementById('profileEmail').value = currentUser.email;
+            
+            renderChatList();
+            if(chats.length) openChat(chats[0].id);
+            
+            const settingsOverlay = document.getElementById('settingsOverlay');
+            if(settingsOverlay) {
+                document.getElementById('openSettings').onclick = () => settingsOverlay.classList.remove('hidden');
+                document.getElementById('closeSettingsBtn').onclick = () => settingsOverlay.classList.add('hidden');
+                settingsOverlay.onclick = (e) => { if(e.target === settingsOverlay) settingsOverlay.classList.add('hidden'); };
+            }
+            
+            document.getElementById('saveSettingsBtn').onclick = () => {
+                if(document.getElementById('nickName')) {
+                    currentUser.name = document.getElementById('nickName').value;
+                    document.getElementById('userNameDisplay').innerText = currentUser.name;
+                    users[currentUser.email] = currentUser;
+                    saveToLocal();
+                    renderChatList();
+                }
+                settingsOverlay.classList.add('hidden');
+                showNotification('Профиль обновлен', 'success');
+            };
+            
+            document.getElementById('uploadAvatarBtn').onclick = () => document.getElementById('avatarInput').click();
+            document.getElementById('avatarInput').onchange = (e) => {
+                const file = e.target.files[0];
+                if(file) {
+                    const reader = new FileReader();
+                    reader.onload = (ev) => {
+                        currentUser.avatar = ev.target.result;
+                        document.getElementById('userAvatar').src = currentUser.avatar;
+                        document.getElementById('profileAvatar').src = currentUser.avatar;
+                        users[currentUser.email] = currentUser;
+                        saveToLocal();
+                        renderChatList();
+                        showNotification('Аватар обновлен', 'success');
+                    };
+                    reader.readAsDataURL(file);
+                }
+            };
+            
+            document.getElementById('logoutBtn').onclick = () => { localStorage.clear(); location.reload(); };
+            
+            const sendBtn = document.getElementById('sendButton');
+            const msgInput = document.getElementById('messageInput');
+            if(sendBtn && msgInput) {
+                msgInput.oninput = updateSendButton;
+                sendBtn.onclick = () => { if(sendMessage(msgInput.value, currentChatId)) { msgInput.value = ''; updateSendButton(); } };
+                msgInput.onkeydown = (e) => { if(e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendBtn.click(); } };
+            }
+            
+            // Медиа отправка
+            const attachBtn = document.getElementById('attachMediaBtn');
+            const mediaInput = document.getElementById('mediaInput');
+            if(attachBtn && mediaInput) {
+                attachBtn.onclick = () => mediaInput.click();
+                mediaInput.onchange = async (e) => {
+                    const files = Array.from(e.target.files);
+                    if(files.length > 0) {
+                        await sendMedia(files, currentChatId);
+                    }
+                    e.target.value = '';
+                };
+            }
+            
+            document.getElementById('emojiButton').onclick = () => {
+                const panel = document.getElementById('emojiPanel');
+                if(panel) {
+                    if(panel.classList.contains('hidden')) {
+                        panel.innerHTML = emojis.map(e => `<div class="emoji-item">${e}</div>`).join('');
+                        panel.classList.remove('hidden');
+                        panel.querySelectorAll('.emoji-item').forEach(el => el.onclick = () => {
+                            if(msgInput) msgInput.value += el.innerText;
+                            updateSendButton();
+                            panel.classList.add('hidden');
+                        });
+                    } else panel.classList.add('hidden');
+                }
+            };
+            
+            document.getElementById('callBtn').onclick = () => { const chat = chats.find(c => c.id === currentChatId); if(chat) makeCall(chat.name, chat.avatar, false); };
+            document.getElementById('videoCallBtn').onclick = () => { const chat = chats.find(c => c.id === currentChatId); if(chat) makeCall(chat.name, chat.avatar, true); };
+            
+            const menuBtn = document.getElementById('menuBtn');
+            const chatMenu = document.getElementById('chatMenu');
+            if(menuBtn && chatMenu) {
+                menuBtn.onclick = (e) => { e.stopPropagation(); chatMenu.classList.toggle('hidden'); };
+                document.addEventListener('click', (e) => { if(!menuBtn.contains(e.target) && !chatMenu.contains(e.target)) chatMenu.classList.add('hidden'); });
+            }
+            
+            document.getElementById('openSidebar').onclick = () => { document.getElementById('sidebar').classList.remove('-translate-x-full'); document.getElementById('mobileOverlay').classList.remove('hidden'); };
+            document.getElementById('closeSidebar').onclick = closeSidebar;
+            document.getElementById('mobileOverlay').onclick = closeSidebar;
+            document.getElementById('searchChats').oninput = () => renderChatList();
+            
+            const savedTheme = localStorage.getItem('theme') || 'light';
+            document.body.className = `h-screen overflow-hidden theme-${savedTheme}`;
+            if(window.lucide) lucide.createIcons();
+        }
+        
+        initAuth();
+    </script>
+</body>
+</html>
